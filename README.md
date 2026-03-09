@@ -103,3 +103,7 @@ Flags:
 - Simulation mode logs trades only; no real orders.
 - Condition IDs can be discovered automatically if left unset.
 - Production mode needs sufficient balance and API access.
+
+## Disclaimer
+
+Do not run this project. This software is provided for educational and informational purposes only. Use at your own risk.
