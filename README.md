@@ -1,74 +1,53 @@
-# Polymarket Arbitrage Bot
+# CipherSpread
 
-A Rust-based arbitrage bot for Polymarket that monitors ETH and BTC 15-minute price prediction markets and executes trades when arbitrage opportunities are detected.
+Automated spread trading for short-horizon crypto prediction markets. Built in Rust.
 
-## How It Works
+## Overview
 
-The bot continuously monitors two markets:
-- **ETH 15-minute price change prediction market**
-- **BTC 15-minute price change prediction market**
+CipherSpread watches paired prediction markets for ETH and BTC over 15-minute windows. It spots mispricings between complementary outcomes and trades when the combined cost of a hedged pair is below its guaranteed settlement value.
 
-### Arbitrage Strategy
+## Core Logic
 
-The bot looks for opportunities where the sum of two complementary tokens (one from each market) is less than $1.00.
+Two linked markets are tracked:
+- ETH 15-minute price direction
+- BTC 15-minute price direction
 
-**Example:**
-- ETH Up token: $0.47
-- BTC Down token: $0.40
-- Total cost: $0.87
-- Expected profit: $0.13 (when market closes, one token will be worth $1.00)
+Each market has Up and Down tokens. A hedged pair combines one Up and one Down (from different assets). At expiry, exactly one of the two pays out $1.00, so the pair has a known maximum loss and a minimum value floor.
 
-When such an opportunity is detected, the bot:
-1. Purchases the Up token in the ETH market
-2. Purchases the Down token in the BTC market
-3. Waits for market resolution to realize profit
+The program buys when:
 
-### Architecture
+> Price(Outcome A) + Price(Outcome B) < 1.00
 
-- **API Client** (`api.rs`): Handles communication with Polymarket's Gamma API and CLOB API
-- **Market Monitor** (`monitor.rs`): Continuously fetches market data for both ETH and BTC markets
-- **Arbitrage Detector** (`arbitrage.rs`): Analyzes prices and identifies arbitrage opportunities
-- **Trader** (`trader.rs`): Executes trades in simulation or production mode
+The difference between 1.00 and that sum is locked-in profit after settlement.
 
-## Setup
+## Components
 
-1. Install Rust (if not already installed):
-   ```bash
-   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-   ```
+| Module | Purpose |
+|--------|---------|
+| `api.rs` | Gamma and CLOB API calls |
+| `monitor.rs` | Continuous polling of both markets |
+| `arbitrage.rs` | Spread detection and sizing |
+| `trader.rs` | Order placement (live or simulated) |
 
-2. Build the project:
-   ```bash
-   cargo build --release
-   ```
+## Installation
 
-3. Configure the bot:
-   - Edit `config.json` (created on first run) or use command-line arguments
-   - Set `eth_condition_id` and `btc_condition_id` if you know them
-   - Otherwise, the bot will attempt to discover them automatically
+Rust toolchain required:
 
-## Usage
-
-### Simulation Mode (Default)
-Test the bot without executing real trades:
 ```bash
-cargo run -- --simulation
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-### Production Mode
-Execute real trades (requires API key):
+Compile:
+
 ```bash
-cargo run -- --no-simulation
+cargo build --release
 ```
 
-### Configuration Options
+## Configuration
 
-- `--simulation` / `--no-simulation`: Toggle simulation mode
-- `--config <path>`: Specify config file path (default: `config.json`)
+On first run a `config.json` is generated. You can override via `--config <path>`.
 
-### Configuration File
-
-The bot creates a `config.json` file on first run with the following structure:
+Example:
 
 ```json
 {
@@ -88,24 +67,39 @@ The bot creates a `config.json` file on first run with the following structure:
 }
 ```
 
-**Important Settings:**
-- `min_profit_threshold`: Minimum profit (in dollars) required to execute a trade
-- `max_position_size`: Maximum amount to invest per trade
-- `check_interval_ms`: How often to check for opportunities (in milliseconds)
-- `api_key`: Your Polymarket API key (required for production mode)
+Relevant fields:
+- `min_profit_threshold`: Minimum edge (in dollars) to place a trade
+- `max_position_size`: Cap per spread
+- `check_interval_ms`: Poll frequency in milliseconds
+- `api_key`: Polymarket credentials (needed for live trading)
 
-## How the Bot Detects Opportunities
+## Running
 
-1. **Market Discovery**: The bot searches for active ETH and BTC 15-minute markets using Polymarket's Gamma API
-2. **Price Monitoring**: Continuously fetches order book data to get current ask prices for Up/Down tokens
-3. **Arbitrage Calculation**: For each combination (ETH Up + BTC Down, ETH Down + BTC Up), calculates total cost
-4. **Opportunity Detection**: If total cost < $1.00 and profit >= `min_profit_threshold`, executes trade
-5. **Trade Execution**: Places simultaneous buy orders for both tokens
+**Dry run (no orders):**
+```bash
+cargo run -- --simulation
+```
 
-## Notes
+**Live trading:**
+```bash
+cargo run -- --no-simulation
+```
 
-- The bot runs continuously until stopped (Ctrl+C)
-- In simulation mode, all trades are logged but not executed
-- The bot automatically discovers condition IDs if not provided in config
-- Make sure you have sufficient balance and API permissions for production trading
+Flags:
+- `--simulation` / `--no-simulation`: Toggle live vs simulated execution
+- `--config <path>`: Config path (default `config.json`)
 
+## Pipeline
+
+1. Fetch active ETH and BTC 15-minute markets from Gamma.
+2. Pull order book data for Up/Down tokens.
+3. Compute cost of each hedged pair (ETH Up + BTC Down, ETH Down + BTC Up).
+4. Trigger when cost < 1.00 and profit >= `min_profit_threshold`.
+5. Submit buy orders for both legs.
+
+## Caveats
+
+- Runs until interrupted (Ctrl+C).
+- Simulation mode logs trades only; no real orders.
+- Condition IDs can be discovered automatically if left unset.
+- Production mode needs sufficient balance and API access.
